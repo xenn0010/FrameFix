@@ -1,0 +1,20 @@
+FrameFix Model Placeholder
+===========================
+
+This directory should contain the trained deblur model file.
+
+After training the model in Google Colab:
+
+1. Run the training notebook: model/colab_training.ipynb
+2. Export the model: python model/model_export.py --checkpoint <path> --output deblur_model.pte
+3. Copy the exported model here: android/app/src/main/assets/deblur_model.pt
+
+Expected file:
+- deblur_model.pt (or deblur_model.pte for ExecuTorch)
+- Size: ~20-50 MB (depending on quantization)
+
+Note: The model file is not included in version control due to its size.
+Train the model using the provided Colab notebook or download a pre-trained checkpoint.
+
+For development/testing, you can use a dummy model or the TorchScript version.
+

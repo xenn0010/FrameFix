@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="framefix_images" path="Pictures/" />
+    <cache-path name="framefix_cache" path="." />
+</paths>
+

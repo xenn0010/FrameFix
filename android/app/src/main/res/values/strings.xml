@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FrameFix</string>
+    <string name="app_tagline">AI-Powered Deblurring</string>
+    
+    <!-- MainActivity -->
+    <string name="btn_open_camera">Open Camera</string>
+    <string name="btn_gallery">View Gallery</string>
+    <string name="welcome_message">Welcome to FrameFix</string>
+    <string name="welcome_subtitle">Take sharp photos, every time</string>
+    
+    <!-- CameraActivity -->
+    <string name="btn_capture">Capture</string>
+    <string name="btn_switch_camera">Switch Camera</string>
+    <string name="processing_image">Processing image…</string>
+    <string name="camera_error">Camera error: %s</string>
+    
+    <!-- ResultActivity -->
+    <string name="before">Before</string>
+    <string name="after">After</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_retake">Retake</string>
+    <string name="btn_share">Share</string>
+    <string name="image_saved">Image saved to gallery</string>
+    <string name="save_error">Failed to save image</string>
+    
+    <!-- Permissions -->
+    <string name="permission_camera_required">Camera permission required</string>
+    <string name="permission_storage_required">Storage permission required</string>
+    <string name="permission_denied">Permission denied. Please enable in settings.</string>
+    
+    <!-- Processing -->
+    <string name="deblurring">Deblurring image…</string>
+    <string name="loading_model">Loading AI model…</string>
+    <string name="model_loaded">Model ready</string>
+    <string name="processing_complete">Processing complete!</string>
+    
+    <!-- Errors -->
+    <string name="error_model_load">Failed to load AI model</string>
+    <string name="error_processing">Failed to process image</string>
+    <string name="error_camera_init">Failed to initialize camera</string>
+</resources>
+

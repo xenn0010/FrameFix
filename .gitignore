@@ -1,0 +1,50 @@
+# Android
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+out/
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+*.ipr
+*.iws
+.DS_Store
+captures/
+.externalNativeBuild
+.cxx
+
+# Model files (too large for git)
+*.pte
+*.pt
+*.onnx
+*.ckpt
+*.safetensors
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+ENV/
+.ipynb_checkpoints/
+
+# Datasets
+GOPRO_Large/
+gopro/
+dataset/
+*.zip
+
+# Temp files
+*.tmp
+*.bak
+*.swp
+*~
+model_path.txt

@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import json; nb = json.load(open(r''C:\\Users\\Xenn\\FrameFix\\model\\FrameFix_Training.ipynb'')); print(f''Total cells: {len(nb[\"\"cells\"\"])}'')\")",
+      "Bash(nvidia-smi:*)",
+      "Bash(dir:*)",
+      "Read(//c/Users/Xenn/**)",
+      "Bash(findstr:*)",
+      "Bash(cat:*)",
+      "Bash(git add:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

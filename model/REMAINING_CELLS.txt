@@ -1,0 +1,186 @@
+=================================================================
+COPY THESE REMAINING CELLS TO YOUR NOTEBOOK IN GOOGLE COLAB
+=================================================================
+
+After Cell 5 (NAFNet Model), add these cells:
+
+=================================================================
+CELL 6: Load Pre-trained Weights & Setup Training
+=================================================================
+
+# Load pre-trained weights (for fine-tuning)
+device = torch.device('cuda')
+model = model.to(device)
+
+if pretrained_path and pretrained_path.exists():
+    print("📥 Loading pre-trained weights...")
+    checkpoint = torch.load(pretrained_path, map_location='cpu')
+    if 'params' in checkpoint:
+        model.load_state_dict(checkpoint['params'], strict=False)
+    elif 'state_dict' in checkpoint:
+        model.load_state_dict(checkpoint['state_dict'], strict=False)
+    else:
+        model.load_state_dict(checkpoint, strict=False)
+    print("✅ Pre-trained weights loaded! (Fine-tuning mode)")
+else:
+    print("⚠️  Training from scratch (takes longer)")
+
+from torch.optim import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.cuda.amp import autocast, GradScaler
+
+optimizer = AdamW(model.parameters(), lr=config["learning_rate"], weight_decay=config["weight_decay"])
+scheduler = CosineAnnealingLR(optimizer, T_max=config["num_epochs"], eta_min=1e-7)
+scaler = GradScaler() if config["mixed_precision"] else None
+
+def charbonnier_loss(pred, target, eps=1e-3):
+    return torch.mean(torch.sqrt((pred - target)**2 + eps**2))
+
+print("✅ Training setup complete!")
+
+=================================================================
+CELL 7: Dataset Loader
+=================================================================
+
+from torch.utils.data import Dataset, DataLoader
+from PIL import Image
+import random
+import numpy as np
+import albumentations as A
+
+class DeblurDataset(Dataset):
+    def __init__(self, blur_dir, sharp_dir, patch_size=256):
+        self.blur_dir, self.sharp_dir = Path(blur_dir), Path(sharp_dir)
+        self.patch_size = patch_size
+        
+        self.blur_images = sorted(list(self.blur_dir.rglob('*.png')) + list(self.blur_dir.rglob('*.jpg')))
+        self.sharp_images = sorted(list(self.sharp_dir.rglob('*.png')) + list(self.sharp_dir.rglob('*.jpg')))
+        
+        self.pairs = [(b, s) for b, s in zip(self.blur_images, self.sharp_images) if b.name == s.name]
+        if not self.pairs:
+            self.pairs = list(zip(self.blur_images, self.sharp_images))[:min(len(self.blur_images), len(self.sharp_images))]
+        
+        self.aug = A.Compose([A.HorizontalFlip(p=0.5), A.VerticalFlip(p=0.3)], 
+                            additional_targets={'image0': 'image'})
+    
+    def __len__(self): return len(self.pairs)
+    
+    def __getitem__(self, idx):
+        blur = np.array(Image.open(self.pairs[idx][0]).convert('RGB'))
+        sharp = np.array(Image.open(self.pairs[idx][1]).convert('RGB'))
+        
+        h, w = blur.shape[:2]
+        if h > self.patch_size and w > self.patch_size:
+            x, y = random.randint(0, w-self.patch_size), random.randint(0, h-self.patch_size)
+            blur, sharp = blur[y:y+self.patch_size, x:x+self.patch_size], sharp[y:y+self.patch_size, x:x+self.patch_size]
+        
+        aug = self.aug(image=blur, image0=sharp)
+        blur, sharp = aug['image'], aug['image0']
+        
+        blur = torch.from_numpy(blur).permute(2,0,1).float() / 255.0
+        sharp = torch.from_numpy(sharp).permute(2,0,1).float() / 255.0
+        return blur, sharp
+
+# Find correct paths
+for blur_p, sharp_p in [('GOPRO_Large/train/blur', 'GOPRO_Large/train/sharp'),
+                        ('GOPRO_Large/train', 'GOPRO_Large/train')]:
+    if Path(blur_p).exists():
+        dataset = DeblurDataset(blur_p, sharp_p, config["patch_size"])
+        break
+
+loader = DataLoader(dataset, batch_size=config["batch_size"]//config["grad_accum_steps"],
+                   shuffle=True, num_workers=2, pin_memory=True)
+
+print(f"✅ Dataset ready: {len(dataset)} images, {len(loader)} batches")
+
+=================================================================
+CELL 8: Training Loop (30-45 minutes)
+=================================================================
+
+from tqdm import tqdm
+import time
+
+print("🚀 TRAINING STARTED")
+print("="*60)
+
+best_loss = float('inf')
+start_time = time.time()
+
+for epoch in range(config["num_epochs"]):
+    model.train()
+    epoch_loss = 0
+    
+    pbar = tqdm(loader, desc=f"Epoch {epoch+1}/{config['num_epochs']}")
+    optimizer.zero_grad()
+    
+    for i, (blur, sharp) in enumerate(pbar):
+        blur, sharp = blur.to(device), sharp.to(device)
+        
+        with autocast(enabled=config["mixed_precision"]):
+            output = model(blur)
+            loss = charbonnier_loss(output, sharp) / config["grad_accum_steps"]
+        
+        if scaler: scaler.scale(loss).backward()
+        else: loss.backward()
+        
+        if (i + 1) % config["grad_accum_steps"] == 0:
+            if scaler:
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
+            optimizer.zero_grad()
+        
+        epoch_loss += loss.item() * config["grad_accum_steps"]
+        pbar.set_postfix({'loss': f'{loss.item()*config["grad_accum_steps"]:.4f}'})
+    
+    scheduler.step()
+    avg_loss = epoch_loss / len(loader)
+    elapsed = (time.time() - start_time) / 60
+    
+    print(f"\nEpoch {epoch+1}: Loss={avg_loss:.6f}, Time={elapsed:.1f}min")
+    
+    if avg_loss < best_loss:
+        best_loss = avg_loss
+        torch.save({'model': model.state_dict(), 'epoch': epoch, 'loss': best_loss}, 
+                  'checkpoints/best_nafnet_mobile.pth')
+        print("✅ Best model saved!")
+
+print(f"\n🎉 TRAINING COMPLETE!")
+print(f"Time: {(time.time()-start_time)/60:.1f} minutes")
+print(f"Best loss: {best_loss:.6f}")
+
+=================================================================
+CELL 9: Export for Android
+=================================================================
+
+model.eval().cpu()
+export_model = NAFNet(width=config["width"], middle_blk_num=config["middle_blk_num"],
+                     enc_blk_nums=config["enc_blk_nums"], dec_blk_nums=config["dec_blk_nums"])
+
+checkpoint = torch.load('checkpoints/best_nafnet_mobile.pth')
+export_model.load_state_dict(checkpoint['model'])
+
+# TorchScript export
+example = torch.randn(1, 3, 512, 512)
+scripted = torch.jit.trace(export_model, example)
+scripted.save('checkpoints/nafnet_mobile_scripted.pt')
+
+print("✅ Model exported for Android!")
+print("📥 Downloading model...")
+
+from google.colab import files
+files.download('checkpoints/nafnet_mobile_scripted.pt')
+files.download('checkpoints/best_nafnet_mobile.pth')
+
+print("\n🎉 ALL DONE!")
+print("Copy nafnet_mobile_scripted.pt to android/app/src/main/assets/")
+print("Then build your Android app!")
+
+=================================================================
+END OF CELLS
+=================================================================
+
